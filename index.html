@@ -96,7 +96,11 @@
 
   .verdict { border-top: 3px solid var(--vc, var(--line)); padding-top: 14px; }
   .verdict .kind { font-size: 44px; line-height: 1.1; font-weight: 700; color: var(--vc, var(--fg)); }
-  .verdict .how { margin: 10px 0 0; font-size: 17px; max-width: 34em; }
+  .verdict .next { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .verdict .next span { font-size: 15px; color: var(--muted); }
+  .verdict .next strong { font: 700 44px/1.1 var(--font-num); color: var(--vc, var(--fg)); }
+  .verdict .steps { margin: 10px 0 0; padding-left: 22px; font-size: 17px; max-width: 34em; }
+  .verdict .steps li { margin-top: 4px; }
   .verdict .meta { margin: 10px 0 0; font-size: 14px; color: var(--muted); font-family: var(--font-num); }
   .verdict .near { margin: 8px 0 0; font-size: 14px; color: var(--air); }
 
@@ -125,7 +129,7 @@
 <body>
 <main>
   <header>
-    <div class="eyebrow">等待加入判断 · 70° 规则</div>
+    <div class="eyebrow">Fast Holding Entry · 等待加入判断 · 70° 规则</div>
     <h1>等待加入</h1>
   </header>
 
@@ -149,7 +153,8 @@
 
   <section class="verdict" id="verdict" aria-live="polite">
     <div class="kind" id="kind">--</div>
-    <p class="how" id="how"></p>
+    <div class="next"><span>过台后飞航向（无风）</span><strong id="nextHdg">---°</strong></div>
+    <ol class="steps" id="steps"></ol>
     <p class="meta" id="meta"></p>
     <p class="near" id="near" hidden></p>
   </section>
@@ -164,7 +169,7 @@
     <div id="rows"></div>
   </section>
 
-  <p class="note">规则：过定位点画一条与入航航迹成 70° 的线。平行 110°，水滴 70°，直接 180°。只作辅助，以公司手册和训练大纲为准。</p>
+  <p class="note">规则：按过台时的航向判定扇区（平行 110°、水滴 70°、直接 180°，分界线 ±5° 内相邻加入也可接受）。过台后航向为无风值，风修正另加；出航计时按高度/程序。只作辅助，以公司手册和训练大纲为准。</p>
 </main>
 
 <script>
@@ -176,11 +181,12 @@
   function norm(x) { return ((x % 360) + 360) % 360; }
   function fmt(x) { var n = Math.round(norm(x)); if (n === 0) n = 360; return String(n).padStart(3, "0"); }
 
-  // d = how far the heading is rotated toward the holding side from the inbound track.
+  // d = arrival heading rotated toward the holding side from the inbound track.
+  // ICAO/FAA sectors by heading: direct -70..+110, teardrop +110..+180, parallel +180..+290.
   function rel(h, i, side) { return side === "R" ? norm(h - i) : norm(i - h); }
   function classify(d) {
-    if (d >= 70 && d < 180) return "par";
-    if (d >= 180 && d < 250) return "tear";
+    if (d >= 110 && d < 180) return "tear";
+    if (d >= 180 && d < 290) return "par";
     return "dir";
   }
   window.__classify = function (h, i, side) { return classify(rel(h, i, side)); };
@@ -188,15 +194,15 @@
   function ranges(i, side) {
     if (side === "R") {
       return [
-        { k: "par", a: i + 70, b: i + 180, n: 110 },
-        { k: "tear", a: i + 180, b: i + 250, n: 70 },
-        { k: "dir", a: i + 250, b: i + 70, n: 180 }
+        { k: "par", a: i + 180, b: i + 290, n: 110 },
+        { k: "tear", a: i + 110, b: i + 180, n: 70 },
+        { k: "dir", a: i + 290, b: i + 110, n: 180 }
       ];
     }
     return [
-      { k: "par", a: i - 180, b: i - 70, n: 110 },
-      { k: "tear", a: i - 250, b: i - 180, n: 70 },
-      { k: "dir", a: i - 70, b: i - 250, n: 180 }
+      { k: "par", a: i + 70, b: i + 180, n: 110 },
+      { k: "tear", a: i - 180, b: i - 110, n: 70 },
+      { k: "dir", a: i - 110, b: i + 70, n: 180 }
     ];
   }
 
@@ -249,15 +255,15 @@
     var o = S * 28;
     var s = '<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">' +
       '<path d="M0,0L10,5L0,10z" style="fill:var(--air)"/></marker></defs>';
-    // sectors, in real bearings
-    s += wedge(i, 0, 70, "tear", kind === "tear");
-    s += wedge(i, 250, 360, "par", kind === "par");
-    s += wedge(i, 70, 160, "dir", kind === "dir");
-    s += wedge(i, 160, 250, "dir", kind === "dir");
+    // Position sectors around the fix (aircraft bearing from the fix = heading + 180),
+    // in angles toward the holding side: parallel 0..110, direct 110..290, teardrop 290..360.
+    s += wedge(i, 290, 360, "tear", kind === "tear");
+    s += wedge(i, 0, 110, "par", kind === "par");
+    s += wedge(i, 110, 290, "dir", kind === "dir");
     s += ring();
-    s += label(i, 35, 86, "水滴", "tear", kind === "tear");
-    s += label(i, 305, 84, "平行", "par", kind === "par");
-    s += label(i, 160, 88, "直接", "dir", kind === "dir");
+    s += label(i, 325, 86, "水滴", "tear", kind === "tear");
+    s += label(i, 55, 84, "平行", "par", kind === "par");
+    s += label(i, 200, 88, "直接", "dir", kind === "dir");
     // hold, drawn pointing up then turned to the inbound track
     s += '<g transform="rotate(' + i + ' ' + CX + ' ' + CY + ')">';
     s += '<line x1="' + CX + '" y1="' + CY + '" x2="' + CX + '" y2="' + (CY - R) + '" style="stroke:var(--fg);stroke-width:1.2;stroke-dasharray:4 4"/>';
@@ -280,18 +286,47 @@
     $("fig").innerHTML = s;
   }
 
-  function how(kind, i, side) {
+  // Next heading after crossing the fix, plus the turn to get there from the arrival heading.
+  // Headings are no-wind values; wind correction is applied on top.
+  function plan(kind, h, i, side) {
     var turn = side === "R" ? "右" : "左";
     var opp = side === "R" ? "左" : "右";
-    var outHdg = fmt(i + 180);
+    var out = norm(i + 180);
+    var target = kind === "tear" ? norm(out + (side === "R" ? -30 : 30)) : out;
+    var amt, dirWord;
     if (kind === "dir") {
-      return "到定位点后" + turn + "转，直接转入出航边，出航航向 " + outHdg + "。";
+      dirWord = turn;
+      amt = side === "R" ? norm(target - h) : norm(h - target);
+    } else if (kind === "par") {
+      dirWord = opp;
+      amt = side === "R" ? norm(h - target) : norm(target - h);
+    } else {
+      var diff = norm(target - h);
+      if (diff > 180) diff -= 360;
+      dirWord = diff >= 0 ? "右" : "左";
+      amt = Math.abs(diff);
     }
-    if (kind === "par") {
-      return "到定位点后转到出航航向 " + outHdg + "，在入航边的另一侧平行飞约 1 分钟，再" + opp + "转大弯回到定位点，切入入航航迹。";
+    var first = amt < 0.5
+      ? "保持当前航向 " + fmt(target) + "°"
+      : dirWord + "转 " + Math.round(amt) + "°，飞航向 " + fmt(target) + "°";
+    var steps;
+    if (kind === "dir") {
+      steps = [
+        "过台后" + first + "，转入出航边。",
+        "出航边飞约 1 分钟（按高度/程序计时），再" + turn + "转切入入航航迹 " + fmt(i) + "°。"
+      ];
+    } else if (kind === "par") {
+      steps = [
+        "过台后" + first + "（出航航向），在非等待侧与入航航迹平行飞约 1 分钟。",
+        "再" + opp + "转大弯（超过 180°）回定位点，或切入入航航迹 " + fmt(i) + "°。"
+      ];
+    } else {
+      steps = [
+        "过台后" + first + "（出航航向 " + fmt(out) + "° 偏向等待侧 30°），飞约 1 分钟。",
+        "再" + turn + "转切入入航航迹 " + fmt(i) + "°。"
+      ];
     }
-    var tHdg = fmt(side === "R" ? i + 180 - 30 : i + 180 + 30);
-    return "到定位点后转到航向 " + tHdg + "（偏出航航向 30°，偏向等待侧），飞约 1 分钟，再" + turn + "转大弯切入入航航迹。";
+    return { target: target, steps: steps };
   }
 
   function render() {
@@ -300,7 +335,8 @@
     var rows = $("rows");
     if (isNaN(h) || isNaN(i)) {
       $("kind").textContent = "--";
-      $("how").textContent = "输入当前航向和入航航迹。";
+      $("nextHdg").textContent = "---°";
+      $("steps").innerHTML = "<li>输入当前航向和入航航迹。</li>";
       $("meta").textContent = "";
       $("near").hidden = true;
       rows.innerHTML = "";
@@ -313,10 +349,12 @@
     var kind = classify(d);
     $("verdict").style.setProperty("--vc", "var(" + NEED[kind] + ")");
     $("kind").textContent = NAMES[kind];
-    $("how").textContent = how(kind, i, side);
-    $("meta").textContent = "航向 " + fmt(h) + " · 入航 " + fmt(i) + " · 相对角 " + Math.round(d) + "°";
+    var p = plan(kind, h, i, side);
+    $("nextHdg").textContent = fmt(p.target) + "°";
+    $("steps").innerHTML = p.steps.map(function (s) { return "<li>" + s + "</li>"; }).join("");
+    $("meta").textContent = "航向 " + fmt(h) + " · 入航 " + fmt(i) + " · 出航 " + fmt(i + 180) + " · 相对角 " + Math.round(d) + "°";
 
-    var edges = [70, 180, 250], best = 999;
+    var edges = [110, 180, 290], best = 999;
     for (var e = 0; e < edges.length; e++) {
       var gap = Math.abs(d - edges[e]);
       if (gap < best) best = gap;

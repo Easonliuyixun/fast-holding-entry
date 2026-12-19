@@ -1,5 +1,5 @@
 // 改了 index.html 之后，把下面的版本号加 1，手机才会换成新版。
-const CACHE = "hold-entry-v1";
+const CACHE = "hold-entry-v2";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
