@@ -96,11 +96,12 @@
 
   .verdict { border-top: 3px solid var(--vc, var(--line)); padding-top: 14px; }
   .verdict .kind { font-size: 44px; line-height: 1.1; font-weight: 700; color: var(--vc, var(--fg)); }
-  .verdict .next { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
-  .verdict .next span { font-size: 15px; color: var(--muted); }
-  .verdict .next strong { font: 700 44px/1.1 var(--font-num); color: var(--vc, var(--fg)); }
-  .verdict .steps { margin: 10px 0 0; padding-left: 22px; font-size: 17px; max-width: 34em; }
-  .verdict .steps li { margin-top: 4px; }
+  .steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }
+  .steps li { display: grid; grid-template-columns: 78px 1fr; gap: 12px; align-items: baseline; padding: 11px 0; border-top: 1px solid var(--line); min-width: 0; }
+  .steps li:first-child { border-top: 0; padding-top: 4px; }
+  .steps .hd { font: 600 26px/1.1 var(--font-num); color: var(--vc, var(--fg)); font-variant-numeric: tabular-nums; }
+  .steps .hd.sm { font: 600 14px/1.3 var(--font-ui); color: var(--muted); }
+  .steps .tx { font-size: 16px; min-width: 0; }
   .verdict .meta { margin: 10px 0 0; font-size: 14px; color: var(--muted); font-family: var(--font-num); }
   .verdict .near { margin: 8px 0 0; font-size: 14px; color: var(--air); }
 
@@ -153,7 +154,6 @@
 
   <section class="verdict" id="verdict" aria-live="polite">
     <div class="kind" id="kind">--</div>
-    <div class="next"><span>过台后飞航向（无风）</span><strong id="nextHdg">---°</strong></div>
     <ol class="steps" id="steps"></ol>
     <p class="meta" id="meta"></p>
     <p class="near" id="near" hidden></p>
@@ -307,26 +307,41 @@
       amt = Math.abs(diff);
     }
     var first = amt < 0.5
-      ? "保持当前航向 " + fmt(target) + "°"
-      : dirWord + "转 " + Math.round(amt) + "°，飞航向 " + fmt(target) + "°";
-    var steps;
+      ? "保持当前航向"
+      : "向" + dirWord + "转 " + Math.round(amt) + "°";
+    var inb = fmt(i);
+    var cut = fmt(side === "R" ? i - 30 : i + 30);
+    var timing = "按手册出航计时（通常 1 分钟，高空 1.5 分钟）。";
+    var again = "回到定位点，过台后向" + turn + "转，进入正常等待。";
+    var list;
     if (kind === "dir") {
-      steps = [
-        "过台后" + first + "，转入出航边。",
-        "出航边飞约 1 分钟（按高度/程序计时），再" + turn + "转切入入航航迹 " + fmt(i) + "°。"
+      list = [
+        { h: fmt(target), t: "过台，" + first + "到出航航向，开始出航计时。" },
+        { k: "计时", t: timing },
+        { h: inb, t: "向" + turn + "转弯回到入航航迹，沿 " + inb + " 回定位点，过台后继续等待。" }
       ];
     } else if (kind === "par") {
-      steps = [
-        "过台后" + first + "（出航航向），在非等待侧与入航航迹平行飞约 1 分钟。",
-        "再" + opp + "转大弯（超过 180°）回定位点，或切入入航航迹 " + fmt(i) + "°。"
+      list = [
+        { h: fmt(target), t: "过台，" + first + "到出航航向，平行于入航航迹飞，在入航边的非等待侧。" },
+        { k: "计时", t: timing },
+        { h: cut, t: "向" + opp + "转大弯（转向等待侧，超过 180°），用约 " + cut + " 的参考航向切入入航航迹。" },
+        { h: inb, t: "切入后沿 " + inb + " 飞。" + again }
       ];
     } else {
-      steps = [
-        "过台后" + first + "（出航航向 " + fmt(out) + "° 偏向等待侧 30°），飞约 1 分钟。",
-        "再" + turn + "转切入入航航迹 " + fmt(i) + "°。"
+      list = [
+        { h: fmt(target), t: "过台，" + first + "到这个航向（比出航航向 " + fmt(out) + "° 偏 30°，偏向等待侧）。" },
+        { k: "计时", t: timing },
+        { h: cut, t: "向" + turn + "转大弯，用约 " + cut + " 的参考航向切入入航航迹。" },
+        { h: inb, t: "切入后沿 " + inb + " 飞。" + again }
       ];
     }
-    return { target: target, steps: steps };
+    return list;
+  }
+  function stepsHtml(list) {
+    return list.map(function (s) {
+      var lead = s.h ? '<span class="hd">' + s.h + '°</span>' : '<span class="hd sm">' + s.k + '</span>';
+      return "<li>" + lead + '<span class="tx">' + s.t + "</span></li>";
+    }).join("");
   }
 
   function render() {
@@ -335,8 +350,7 @@
     var rows = $("rows");
     if (isNaN(h) || isNaN(i)) {
       $("kind").textContent = "--";
-      $("nextHdg").textContent = "---°";
-      $("steps").innerHTML = "<li>输入当前航向和入航航迹。</li>";
+      $("steps").innerHTML = '<li><span class="hd sm">--</span><span class="tx">输入当前航向和入航航迹。</span></li>';
       $("meta").textContent = "";
       $("near").hidden = true;
       rows.innerHTML = "";
@@ -349,9 +363,7 @@
     var kind = classify(d);
     $("verdict").style.setProperty("--vc", "var(" + NEED[kind] + ")");
     $("kind").textContent = NAMES[kind];
-    var p = plan(kind, h, i, side);
-    $("nextHdg").textContent = fmt(p.target) + "°";
-    $("steps").innerHTML = p.steps.map(function (s) { return "<li>" + s + "</li>"; }).join("");
+    $("steps").innerHTML = stepsHtml(plan(kind, h, i, side));
     $("meta").textContent = "航向 " + fmt(h) + " · 入航 " + fmt(i) + " · 出航 " + fmt(i + 180) + " · 相对角 " + Math.round(d) + "°";
 
     var edges = [110, 180, 290], best = 999;
