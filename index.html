@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="等待加入">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0c1522">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
+<title>等待加入</title>
+<style>
+  /* Layout: one column tool. Inputs on top, verdict big, north-up compass diagram, then sector table. */
+  :root {
+    --bg: #f2f5f9;
+    --surface: #ffffff;
+    --fg: #122033;
+    --muted: #5a6b80;
+    --line: #d3dbe6;
+    --air: #b85f00;
+    --dir: #1b7f58;
+    --par: #2559c4;
+    --tear: #8043bd;
+    --on-accent: #ffffff;
+    --font-ui: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0c1522;
+      --surface: #132133;
+      --fg: #e7eef7;
+      --muted: #90a3b9;
+      --line: #25394f;
+      --air: #ffb84d;
+      --dir: #4cc79a;
+      --par: #7aa8ff;
+      --tear: #c9a2ff;
+      --on-accent: #0c1522;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0c1522;
+    --surface: #132133;
+    --fg: #e7eef7;
+    --muted: #90a3b9;
+    --line: #25394f;
+    --air: #ffb84d;
+    --dir: #4cc79a;
+    --par: #7aa8ff;
+    --tear: #c9a2ff;
+    --on-accent: #0c1522;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: 16px;
+    line-height: 1.55;
+    padding-block: 20px 32px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+  .eyebrow { font-size: 12px; letter-spacing: .12em; color: var(--muted); }
+  h1 { font-size: 26px; line-height: 1.2; margin: 2px 0 0; text-wrap: balance; }
+
+  .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field label, .legend { font-size: 13px; color: var(--muted); }
+  .field input {
+    width: 100%;
+    font: 600 34px/1.1 var(--font-num);
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--fg);
+  }
+  .field input:focus-visible, .seg input:focus-visible + span { outline: 3px solid var(--par); outline-offset: 2px; }
+
+  .seg-wrap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+  .seg label { position: relative; display: block; }
+  .seg input { position: absolute; opacity: 0; inset: 0; }
+  .seg span { display: block; text-align: center; padding: 13px 8px; font-size: 18px; font-weight: 600; color: var(--muted); }
+  .seg input:checked + span { background: var(--fg); color: var(--bg); }
+
+  .verdict { border-top: 3px solid var(--vc, var(--line)); padding-top: 14px; }
+  .verdict .kind { font-size: 44px; line-height: 1.1; font-weight: 700; color: var(--vc, var(--fg)); }
+  .verdict .how { margin: 10px 0 0; font-size: 17px; max-width: 34em; }
+  .verdict .meta { margin: 10px 0 0; font-size: 14px; color: var(--muted); font-family: var(--font-num); }
+  .verdict .near { margin: 8px 0 0; font-size: 14px; color: var(--air); }
+
+  .fig { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .fig svg { display: block; width: 100%; height: auto; max-width: 100%; }
+  .fig p { margin: 6px 4px 2px; font-size: 13px; color: var(--muted); }
+  .t { font: 600 13px var(--font-ui); fill: var(--fg); }
+  .t-num { font: 600 13px var(--font-num); fill: var(--fg); }
+  .t-n { font: 700 15px var(--font-ui); fill: var(--fg); }
+  .t-sm { font: 500 10px var(--font-num); fill: var(--muted); }
+
+  .ranges { display: flex; flex-direction: column; }
+  .ranges h2 { font-size: 15px; margin: 0 0 6px; }
+  .row { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 10px; align-items: center; padding: 10px 6px; border-top: 1px solid var(--line); min-width: 0; }
+  .row:last-child { border-bottom: 1px solid var(--line); }
+  .row .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+  .row .nm { font-weight: 600; }
+  .row .rg { font-family: var(--font-num); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .row .sz { font-family: var(--font-num); font-size: 13px; color: var(--muted); }
+  .row.on { background: color-mix(in srgb, var(--c) 14%, transparent); }
+
+  .note { font-size: 13px; color: var(--muted); margin: 0; }
+</style>
+
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">等待加入判断 · 70° 规则</div>
+    <h1>等待加入</h1>
+  </header>
+
+  <section class="inputs" aria-label="输入">
+    <div class="field">
+      <label for="hdg">当前航向</label>
+      <input id="hdg" type="number" inputmode="numeric" min="0" max="360" step="1" value="150" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="inb">入航航迹</label>
+      <input id="inb" type="number" inputmode="numeric" min="0" max="360" step="1" value="360" autocomplete="off">
+    </div>
+    <fieldset class="seg-wrap">
+      <legend class="legend">等待方向</legend>
+      <div class="seg">
+        <label><input type="radio" name="side" id="sideR" value="R" checked><span>右等待</span></label>
+        <label><input type="radio" name="side" id="sideL" value="L"><span>左等待</span></label>
+      </div>
+    </fieldset>
+  </section>
+
+  <section class="verdict" id="verdict" aria-live="polite">
+    <div class="kind" id="kind">--</div>
+    <p class="how" id="how"></p>
+    <p class="meta" id="meta"></p>
+    <p class="near" id="near" hidden></p>
+  </section>
+
+  <section class="fig">
+    <svg id="fig" viewBox="0 0 360 360" role="img" aria-label="上北下南的加入扇区示意图"></svg>
+    <p>上北下南，和罗盘一致。黑线是等待航线，黑色小箭头是入航方向。琥珀色箭头是你飞向定位点的方向，外圈数字是你的航向。</p>
+  </section>
+
+  <section class="ranges">
+    <h2>这组数字下，各扇区对应的航向范围</h2>
+    <div id="rows"></div>
+  </section>
+
+  <p class="note">规则：过定位点画一条与入航航迹成 70° 的线。平行 110°，水滴 70°，直接 180°。只作辅助，以公司手册和训练大纲为准。</p>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var NAMES = { dir: "直接加入", par: "平行加入", tear: "水滴形加入" };
+  var NEED = { dir: "--dir", par: "--par", tear: "--tear" };
+
+  function norm(x) { return ((x % 360) + 360) % 360; }
+  function fmt(x) { var n = Math.round(norm(x)); if (n === 0) n = 360; return String(n).padStart(3, "0"); }
+
+  // d = how far the heading is rotated toward the holding side from the inbound track.
+  function rel(h, i, side) { return side === "R" ? norm(h - i) : norm(i - h); }
+  function classify(d) {
+    if (d >= 70 && d < 180) return "par";
+    if (d >= 180 && d < 250) return "tear";
+    return "dir";
+  }
+  window.__classify = function (h, i, side) { return classify(rel(h, i, side)); };
+
+  function ranges(i, side) {
+    if (side === "R") {
+      return [
+        { k: "par", a: i + 70, b: i + 180, n: 110 },
+        { k: "tear", a: i + 180, b: i + 250, n: 70 },
+        { k: "dir", a: i + 250, b: i + 70, n: 180 }
+      ];
+    }
+    return [
+      { k: "par", a: i - 180, b: i - 70, n: 110 },
+      { k: "tear", a: i - 250, b: i - 180, n: 70 },
+      { k: "dir", a: i - 70, b: i - 250, n: 180 }
+    ];
+  }
+
+  // North-up compass. A bearing b is degrees clockwise from north.
+  var CX = 180, CY = 180, R = 108, S = 1;
+  function bp(b, r) {
+    var rad = b * Math.PI / 180;
+    return [CX + r * Math.sin(rad), CY - r * Math.cos(rad)];
+  }
+  function f1(n) { return n.toFixed(1); }
+
+  // a1, a2: angles from the inbound track toward the holding side (clockwise for a right hold, mirrored for left).
+  function wedge(i, a1, a2, kind, on) {
+    var p1 = bp(i + S * a1, R), p2 = bp(i + S * a2, R);
+    var sweep = S === 1 ? 1 : 0;
+    var d = "M" + CX + "," + CY + " L" + f1(p1[0]) + "," + f1(p1[1]) +
+      " A" + R + "," + R + " 0 0 " + sweep + " " + f1(p2[0]) + "," + f1(p2[1]) + " Z";
+    return '<path d="' + d + '" style="fill:var(' + NEED[kind] + ');fill-opacity:' + (on ? 0.5 : 0.16) +
+      ';stroke:var(--line);stroke-width:1"/>';
+  }
+  function label(i, a, r, text, kind, on) {
+    var p = bp(i + S * a, r);
+    return '<text class="t" x="' + f1(p[0]) + '" y="' + f1(p[1] + 4) +
+      '" text-anchor="middle" style="fill:var(' + NEED[kind] + ');font-weight:' + (on ? 700 : 600) + '">' + text + '</text>';
+  }
+
+  function ring() {
+    var s = '<circle cx="' + CX + '" cy="' + CY + '" r="' + R + '" style="fill:none;stroke:var(--muted);stroke-width:1.2"/>';
+    for (var b = 0; b < 360; b += 10) {
+      var long = b % 30 === 0;
+      var p1 = bp(b, R), p2 = bp(b, R + (long ? 8 : 4));
+      s += '<line x1="' + f1(p1[0]) + '" y1="' + f1(p1[1]) + '" x2="' + f1(p2[0]) + '" y2="' + f1(p2[1]) +
+        '" style="stroke:var(--muted);stroke-width:' + (long ? 1.4 : 0.8) + '"/>';
+    }
+    var cards = { 0: "N", 90: "E", 180: "S", 270: "W" };
+    for (var c = 0; c < 360; c += 30) {
+      var p = bp(c, R + 20);
+      if (cards[c]) {
+        s += '<text class="t-n" x="' + f1(p[0]) + '" y="' + f1(p[1] + 5) + '" text-anchor="middle">' + cards[c] + '</text>';
+      } else {
+        s += '<text class="t-sm" x="' + f1(p[0]) + '" y="' + f1(p[1] + 3.5) + '" text-anchor="middle">' + fmt(c) + '</text>';
+      }
+    }
+    return s;
+  }
+
+  function draw(d, kind, i, h, side) {
+    S = side === "R" ? 1 : -1;
+    var sw = S === 1 ? 1 : 0;
+    var o = S * 28;
+    var s = '<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">' +
+      '<path d="M0,0L10,5L0,10z" style="fill:var(--air)"/></marker></defs>';
+    // sectors, in real bearings
+    s += wedge(i, 0, 70, "tear", kind === "tear");
+    s += wedge(i, 250, 360, "par", kind === "par");
+    s += wedge(i, 70, 160, "dir", kind === "dir");
+    s += wedge(i, 160, 250, "dir", kind === "dir");
+    s += ring();
+    s += label(i, 35, 86, "水滴", "tear", kind === "tear");
+    s += label(i, 305, 84, "平行", "par", kind === "par");
+    s += label(i, 160, 88, "直接", "dir", kind === "dir");
+    // hold, drawn pointing up then turned to the inbound track
+    s += '<g transform="rotate(' + i + ' ' + CX + ' ' + CY + ')">';
+    s += '<line x1="' + CX + '" y1="' + CY + '" x2="' + CX + '" y2="' + (CY - R) + '" style="stroke:var(--fg);stroke-width:1.2;stroke-dasharray:4 4"/>';
+    var path = "M" + CX + "," + (CY + 36) + " L" + CX + "," + CY +
+      " A14,14 0 0 " + sw + " " + (CX + o) + "," + CY +
+      " L" + (CX + o) + "," + (CY + 36) +
+      " A14,14 0 0 " + sw + " " + CX + "," + (CY + 36);
+    s += '<path d="' + path + '" style="fill:none;stroke:var(--fg);stroke-width:2.4;stroke-linejoin:round"/>';
+    s += '<path d="M' + CX + ',' + (CY + 14) + ' L' + (CX - 5) + ',' + (CY + 25) + ' L' + (CX + 5) + ',' + (CY + 25) + ' Z" style="fill:var(--fg)"/>';
+    s += '</g>';
+    s += '<circle cx="' + CX + '" cy="' + CY + '" r="4.5" style="fill:var(--fg)"/>';
+    // aircraft: arrives from the side opposite to its heading
+    var pos = norm(h + 180);
+    var a0 = bp(pos, 100), a1 = bp(pos, 30);
+    s += '<line x1="' + f1(a0[0]) + '" y1="' + f1(a0[1]) + '" x2="' + f1(a1[0]) + '" y2="' + f1(a1[1]) +
+      '" style="stroke:var(--air);stroke-width:2.4" marker-end="url(#ah)"/>';
+    s += '<circle cx="' + f1(a0[0]) + '" cy="' + f1(a0[1]) + '" r="6" style="fill:var(--air)"/>';
+    var lb = bp(pos, R + 46);
+    s += '<text class="t-num" x="' + f1(lb[0]) + '" y="' + f1(lb[1] + 4) + '" text-anchor="middle" style="fill:var(--air)">' + fmt(h) + '</text>';
+    $("fig").innerHTML = s;
+  }
+
+  function how(kind, i, side) {
+    var turn = side === "R" ? "右" : "左";
+    var opp = side === "R" ? "左" : "右";
+    var outHdg = fmt(i + 180);
+    if (kind === "dir") {
+      return "到定位点后" + turn + "转，直接转入出航边，出航航向 " + outHdg + "。";
+    }
+    if (kind === "par") {
+      return "到定位点后转到出航航向 " + outHdg + "，在入航边的另一侧平行飞约 1 分钟，再" + opp + "转大弯回到定位点，切入入航航迹。";
+    }
+    var tHdg = fmt(side === "R" ? i + 180 - 30 : i + 180 + 30);
+    return "到定位点后转到航向 " + tHdg + "（偏出航航向 30°，偏向等待侧），飞约 1 分钟，再" + turn + "转大弯切入入航航迹。";
+  }
+
+  function render() {
+    var h = parseFloat($("hdg").value), i = parseFloat($("inb").value);
+    var side = $("sideL").checked ? "L" : "R";
+    var rows = $("rows");
+    if (isNaN(h) || isNaN(i)) {
+      $("kind").textContent = "--";
+      $("how").textContent = "输入当前航向和入航航迹。";
+      $("meta").textContent = "";
+      $("near").hidden = true;
+      rows.innerHTML = "";
+      $("fig").innerHTML = "";
+      $("verdict").style.removeProperty("--vc");
+      return;
+    }
+    h = norm(h); i = norm(i);
+    var d = rel(h, i, side);
+    var kind = classify(d);
+    $("verdict").style.setProperty("--vc", "var(" + NEED[kind] + ")");
+    $("kind").textContent = NAMES[kind];
+    $("how").textContent = how(kind, i, side);
+    $("meta").textContent = "航向 " + fmt(h) + " · 入航 " + fmt(i) + " · 相对角 " + Math.round(d) + "°";
+
+    var edges = [70, 180, 250], best = 999;
+    for (var e = 0; e < edges.length; e++) {
+      var gap = Math.abs(d - edges[e]);
+      if (gap < best) best = gap;
+    }
+    var near = $("near");
+    if (best <= 5) {
+      near.hidden = false;
+      near.textContent = "离分界线只有 " + Math.round(best) + "°，相邻的另一种加入也可以接受，按手册处理。";
+    } else {
+      near.hidden = true;
+    }
+
+    var html = "";
+    ranges(i, side).forEach(function (r) {
+      html += '<div class="row' + (r.k === kind ? " on" : "") + '" style="--c:var(' + NEED[r.k] + ')">' +
+        '<span class="dot"></span><span class="nm">' + NAMES[r.k] + '</span>' +
+        '<span class="rg">' + fmt(r.a) + " – " + fmt(r.b) + '</span><span class="sz">' + r.n + '°</span></div>';
+    });
+    rows.innerHTML = html;
+    draw(d, kind, i, h, side);
+  }
+
+  ["hdg", "inb"].forEach(function (id) { $(id).addEventListener("input", render); });
+  $("sideR").addEventListener("change", render);
+  $("sideL").addEventListener("change", render);
+  render();
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
